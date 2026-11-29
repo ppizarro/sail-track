@@ -107,7 +107,7 @@ pub async fn mqtt_task(stack: Stack<'static>) {
             .keep_alive(KeepAlive::Seconds(
                 NonZero::new(60).expect("non-zero keep alive"),
             ));
-        let client_id = MqttString::from_str("esp32").expect("valid MQTT client id");
+        let client_id = MqttString::from_str("sail-track").expect("valid MQTT client id");
 
         if let Err(e) = client
             .connect(socket, &connect_options, Some(client_id))
