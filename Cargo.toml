@@ -6,7 +6,7 @@ version      = "0.1.0"
 
 [[bin]]
 name = "sail-track"
-path = "./src/main.rs"
+path = "./src/bin/main.rs"
 
 [dependencies]
 esp-hal = { version = "~1.2.2", features = ["esp32", "log-04", "unstable"] }
@@ -64,7 +64,7 @@ smoltcp = { version = "0.14.0", default-features = false, features = [
   "socket-udp",
 ] }
 
-nmea = { version = "0.8.0", default-features = false, features = ["GGA", "RMC"] }
+nmea = { version = "0.8.0", default-features = false, features = ["GGA", "GSA", "GST", "RMC", "VTG"] }
 heapless = "0.9.4"
 zerocopy = { version = "0.8", default-features = false, features = ["derive"] }
 

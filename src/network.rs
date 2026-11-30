@@ -1,12 +1,42 @@
-use embassy_net::Runner;
+use embassy_executor::Spawner;
+use embassy_net::{Runner, Stack, StackResources};
 use embassy_time::{Duration, Timer};
+use esp_hal::rng::Rng;
 use esp_radio::wifi::{
     AuthenticationMethodConfig, Config as WifiConfig, Interface, WifiController, sta::StationConfig,
 };
 use log::{debug, error, info};
 
+use crate::mk_static;
+
 const SSID: &str = env!("SSID");
 const PASSWORD: &str = env!("PASSWORD");
+
+pub async fn start_wifi(
+    wifi: esp_hal::peripherals::WIFI<'static>,
+    rng: Rng,
+    spawner: &Spawner,
+) -> Stack<'static> {
+    let wifi_controller = esp_radio::wifi::WifiController::new(wifi, Default::default())
+        .expect("failed to initialize Wi-Fi controller");
+    let wifi_interface = esp_radio::wifi::Interface::station();
+
+    let seed = (rng.random() as u64) << 32 | rng.random() as u64;
+
+    let net_config = embassy_net::Config::dhcpv4(Default::default());
+
+    let (stack, runner) = embassy_net::new(
+        wifi_interface,
+        net_config,
+        mk_static!(StackResources<3>, StackResources::<3>::new()),
+        seed,
+    );
+
+    spawner.spawn(connection(wifi_controller).expect("failed to spawn connection task"));
+    spawner.spawn(net_task(runner).expect("failed to spawn network task"));
+
+    stack
+}
 
 #[embassy_executor::task]
 pub async fn connection(mut controller: WifiController<'static>) {
