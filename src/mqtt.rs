@@ -133,8 +133,14 @@ pub async fn mqtt_task(stack: Stack<'static>) {
 
             let payload = receiver.receive().await;
             info!(
-                "location: {:.6},{:.6} | velocity: {:.1} kn | satellites: {} HDOP: {}",
-                payload.lat, payload.lon, payload.speed_knots, payload.satellites, payload.hdop,
+                "location: {:.6},{:.6} | velocity: {:.1} kn | course: {:.0}/{:.0} | satellites: {} HDOP: {:.1}",
+                payload.lat,
+                payload.lon,
+                payload.speed_knots,
+                payload.true_course,
+                payload.magnetic_course,
+                payload.satellites,
+                payload.hdop,
             );
             if let Err(e) = client
                 .publish(&publish_options, Bytes::from(payload.as_bytes()))

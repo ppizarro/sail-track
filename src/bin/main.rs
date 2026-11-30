@@ -7,26 +7,14 @@
 )]
 #![deny(clippy::large_stack_frames)]
 
-mod gps;
-mod mqtt;
-mod network;
-
 use embassy_executor::Spawner;
-use embassy_net::StackResources;
 use esp_backtrace as _;
-use esp_hal::{
-    clock::CpuClock,
-    rng::Rng,
-    timer::timg::TimerGroup,
-    uart::{self, Uart},
-};
+use esp_hal::{clock::CpuClock, rng::Rng, timer::timg::TimerGroup};
 use log::info;
 
-extern crate alloc;
+use sail_track as lib;
 
-use crate::gps::gps_producer_task;
-use crate::mqtt::mqtt_task;
-use crate::network::{connection, net_task};
+extern crate alloc;
 
 // This creates a default app-descriptor required by the esp-idf bootloader.
 // For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
@@ -69,41 +57,20 @@ async fn main(spawner: Spawner) -> ! {
 
     info!("embassy initialized!");
 
-    let wifi_controller =
-        esp_radio::wifi::WifiController::new(peripherals.WIFI, Default::default())
-            .expect("failed to initialize Wi-Fi controller");
-    let wifi_interface = esp_radio::wifi::Interface::station();
-
-    let config = embassy_net::Config::dhcpv4(Default::default());
     let rng = Rng::new();
-    let seed = (rng.random() as u64) << 32 | rng.random() as u64;
-
-    // Init network stack
-    static STACK_RESOURCES_CELL: static_cell::StaticCell<StackResources<3>> =
-        static_cell::StaticCell::new();
-    let (stack, runner) = embassy_net::new(
-        wifi_interface,
-        config,
-        STACK_RESOURCES_CELL
-            .uninit()
-            .write(StackResources::<3>::new()),
-        seed,
-    );
+    let stack = lib::network::start_wifi(peripherals.WIFI, rng, &spawner).await;
 
     // Configure UART2 on GPIO16 (RX) and GPIO17 (TX) 9600 bps
-    let uart_gps = Uart::new(
+    lib::gps::start_gps(
         peripherals.UART2,
-        uart::Config::default().with_baudrate(9600),
+        peripherals.GPIO16,
+        peripherals.GPIO17,
+        9600,
+        &spawner,
     )
-    .expect("failed to create UART2")
-    .with_rx(peripherals.GPIO16)
-    .with_tx(peripherals.GPIO17)
-    .into_async();
+    .await;
 
-    spawner.spawn(gps_producer_task(uart_gps).expect("failed to spawn GPS task"));
-    spawner.spawn(connection(wifi_controller).expect("failed to spawn connection task"));
-    spawner.spawn(net_task(runner).expect("failed to spawn network task"));
-    spawner.spawn(mqtt_task(stack).expect("failed to spawn MQTT task"));
+    spawner.spawn(lib::mqtt::mqtt_task(stack).expect("failed to spawn MQTT task"));
 
     loop {
         embassy_time::Timer::after(embassy_time::Duration::from_secs(60)).await;
