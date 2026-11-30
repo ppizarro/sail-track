@@ -152,3 +152,9 @@ pub async fn mqtt_task(stack: Stack<'static>) {
         }
     }
 }
+
+/// Keeps this module in a `mqtt` feature build without starting the broker task.
+/// Publishing beside the page needs a second consumer of the GPS channel.
+pub fn keep_compiled() {
+    let _task = mqtt_task;
+}

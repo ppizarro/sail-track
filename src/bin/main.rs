@@ -1,5 +1,6 @@
 #![no_std]
 #![no_main]
+#![recursion_limit = "512"]
 #![deny(
     clippy::mem_forget,
     reason = "mem::forget is generally not safe to do with esp_hal types, especially those \
@@ -13,6 +14,9 @@ use esp_hal::{clock::CpuClock, rng::Rng, timer::timg::TimerGroup};
 use log::info;
 
 use sail_track as lib;
+
+// use lib::mdns::mdns_task;
+// use lib::track::track_task;
 
 extern crate alloc;
 
@@ -70,7 +74,13 @@ async fn main(spawner: Spawner) -> ! {
     )
     .await;
 
-    spawner.spawn(lib::mqtt::mqtt_task(stack).expect("failed to spawn MQTT task"));
+    // spawner.spawn(track_task().expect("failed to spawn track task"));
+    // spawner.spawn(mdns_task(stack).expect("failed to spawn mDNS task"));
+
+    lib::web::spawn(stack, spawner);
+
+    #[cfg(feature = "mqtt")]
+    lib::mqtt::keep_compiled();
 
     loop {
         embassy_time::Timer::after(embassy_time::Duration::from_secs(60)).await;

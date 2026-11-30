@@ -1,9 +1,11 @@
+use core::str::FromStr;
 use embassy_executor::Spawner;
 use embassy_net::{Runner, Stack, StackResources};
 use embassy_time::{Duration, Timer};
 use esp_hal::rng::Rng;
 use esp_radio::wifi::{
-    AuthenticationMethodConfig, Config as WifiConfig, Interface, WifiController, sta::StationConfig,
+    AuthenticationMethodConfig, Config as WifiConfig, Interface, PowerSaveMode, WifiController,
+    sta::StationConfig,
 };
 use log::{debug, error, info};
 
@@ -11,6 +13,8 @@ use crate::mk_static;
 
 const SSID: &str = env!("SSID");
 const PASSWORD: &str = env!("PASSWORD");
+// IP Address/Subnet mask eg: STATIC_IP=192.168.0.50/24
+const STATIC_IP: &str = env!("STATIC_IP");
 
 pub async fn start_wifi(
     wifi: esp_hal::peripherals::WIFI<'static>,
@@ -23,7 +27,16 @@ pub async fn start_wifi(
 
     let seed = (rng.random() as u64) << 32 | rng.random() as u64;
 
-    let net_config = embassy_net::Config::dhcpv4(Default::default());
+    let Ok(ip_addr) = embassy_net::Ipv4Cidr::from_str(STATIC_IP) else {
+        error!("Invalid STATIC_IP");
+        loop {}
+    };
+
+    let net_config = embassy_net::Config::ipv4_static(embassy_net::StaticConfigV4 {
+        address: ip_addr,
+        gateway: Default::default(),
+        dns_servers: Default::default(),
+    });
 
     let (stack, runner) = embassy_net::new(
         wifi_interface,
@@ -58,6 +71,10 @@ pub async fn connection(mut controller: WifiController<'static>) {
         controller
             .set_config(&station_config)
             .expect("failed to set WiFi configuration");
+        // Modem sleep drops multicast, so the phone cannot resolve sail-track.local.
+        if let Err(error) = controller.set_power_saving(PowerSaveMode::None) {
+            error!("failed to disable wifi power save: {error:?}");
+        }
 
         debug!("about to connect...");
         match controller.connect_async().await {

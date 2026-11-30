@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-cache">
+  <title>Sail Track</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    html, body, #map { height: 100%; margin: 0; }
+    #panel {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 1000;
+      max-width: 14rem;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.94);
+      font: 15px/1.45 sans-serif;
+      color: #1a1a1a;
+    }
+    #panel button { margin: 8px 8px 0 0; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <section id="panel">
+    <div>Velocidade <span id="speed">—</span></div>
+    <div>Rumo <span id="course">—</span></div>
+    <div>Satélites <span id="sats">—</span></div>
+    <div>
+      <button id="follow" type="button" hidden>Seguir</button>
+      <button id="clear" type="button">Limpar</button>
+    </div>
+  </section>
+  <script>
+    const CAPACITY = 2048;
+    const map = L.map("map").setView([0, 0], 2);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(map);
+    const line = L.polyline([], { color: "blue" }).addTo(map);
+    const followButton = document.getElementById("follow");
+    let marker = null;
+    let follow = false;
+    let placed = false;
+    let events = null;
+
+    map.on("dragstart", () => {
+      follow = false;
+      followButton.hidden = false;
+    });
+
+    followButton.addEventListener("click", () => {
+      follow = true;
+      followButton.hidden = true;
+      if (marker) map.panTo(marker.getLatLng());
+    });
+
+    document.getElementById("clear").addEventListener("click", async () => {
+      line.setLatLngs([]);
+      try {
+        const response = await fetch("/clear", { method: "POST" });
+        if (!response.ok) reconnect();
+      } catch (_) {
+        reconnect();
+      }
+    });
+
+    function formatSpeed(knots) {
+      return Number(knots).toFixed(1).replace(".", ",") + " nós";
+    }
+
+    function formatCourse(course) {
+      if (course === null || course === undefined || Number.isNaN(Number(course))) return "—";
+      return Math.round(Number(course)) + "°";
+    }
+
+    function showFix(fix) {
+      const latlng = [fix.lat, fix.lon];
+      if (!placed) {
+        placed = true;
+        follow = true;
+        followButton.hidden = true;
+        marker = L.marker(latlng).addTo(map);
+        map.setView(latlng, 16);
+        return;
+      }
+      marker.setLatLng(latlng);
+      if (follow) map.panTo(latlng);
+    }
+
+    function connect() {
+      if (events) events.close();
+      events = new EventSource("/events");
+      events.addEventListener("history", (event) => {
+        line.setLatLngs(JSON.parse(event.data));
+      });
+      events.addEventListener("fix", (event) => {
+        const fix = JSON.parse(event.data);
+        showFix(fix);
+        document.getElementById("speed").textContent = formatSpeed(fix.speed_knots);
+        document.getElementById("course").textContent = formatCourse(fix.true_course);
+        document.getElementById("sats").textContent = String(fix.satellites);
+      });
+      events.addEventListener("vertex", (event) => {
+        const point = JSON.parse(event.data);
+        const points = line.getLatLngs();
+        points.push(point);
+        if (points.length > CAPACITY) points.shift();
+        line.setLatLngs(points);
+      });
+      events.addEventListener("replaced", () => {
+        events.close();
+      });
+    }
+
+    function reconnect() {
+      connect();
+    }
+
+    connect();
+  </script>
+</body>
+</html>
