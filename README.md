@@ -1,6 +1,6 @@
-# sail-track
+# Vela Tracker
 
-Firmware for an ESP32-WROOM-32 that reads NMEA GPS sentences and publishes each fix to an MQTT v5 broker over Wi-Fi. The binary crate is `sail-track`. It is `no_std` / `no_main` and runs on Embassy.
+Firmware for an ESP32-WROOM-32 that reads NMEA GPS sentences and publishes each fix to an MQTT v5 broker over Wi-Fi. The binary crate is `vela-tracker`. It is `no_std` / `no_main` and runs on Embassy.
 
 ## Project overview
 
@@ -13,7 +13,7 @@ On boot the firmware starts the HAL, a small heap, and four Embassy tasks:
 
 `main` then sleeps. Work happens in the tasks. Logging uses `log` and `esp-println`. The default level is `info` (`ESP_LOG` in `.cargo/esp-config.toml`, which `.cargo/config.toml` includes).
 
-Fixes are published as a 25-byte big-endian blob on the retained topic `location`, with MQTT client id `sail-track`. Speeds below 1.35 knots are reported as 0 so a stationary receiver does not look like it is drifting.
+Fixes are published as a 25-byte big-endian blob on the retained topic `location`, with MQTT client id `vela-tracker`. Speeds below 1.35 knots are reported as 0 so a stationary receiver does not look like it is drifting.
 
 ## Repository layout
 
@@ -25,7 +25,7 @@ Fixes are published as a 25-byte big-endian blob on the retained topic `location
 ├── .github/workflows/       # fmt, Clippy, and release build on the ESP32 target
 ├── .gitignore
 ├── AGENTS.md                # Notes for agents working in this repo
-├── Cargo.toml               # Package sail-track and dependencies
+├── Cargo.toml               # Package vela-tracker and dependencies
 ├── Cargo.lock
 ├── build.rs                 # Linker script and Xtensa linker check
 ├── rust-toolchain.toml      # Rust channel `esp`

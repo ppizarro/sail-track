@@ -14,7 +14,7 @@ const PASSWORD: &str = env!("PASSWORD");
 
 pub async fn start_wifi(
     wifi: esp_hal::peripherals::WIFI<'static>,
-    rng: Rng,
+    rng: &Rng,
     spawner: &Spawner,
 ) -> Stack<'static> {
     let wifi_controller = esp_radio::wifi::WifiController::new(wifi, Default::default())
@@ -59,7 +59,7 @@ pub async fn connection(mut controller: WifiController<'static>) {
             .set_config(&station_config)
             .expect("failed to set WiFi configuration");
 
-        debug!("about to connect...");
+        debug!("connecting to wifi...");
         match controller.connect_async().await {
             Ok(_) => info!("wifi connected!"),
             Err(e) => {
