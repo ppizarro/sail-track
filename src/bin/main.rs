@@ -12,7 +12,7 @@ use esp_backtrace as _;
 use esp_hal::{clock::CpuClock, rng::Rng, timer::timg::TimerGroup};
 use log::info;
 
-use sail_track as lib;
+use vela_tracker as lib;
 
 extern crate alloc;
 
@@ -58,7 +58,8 @@ async fn main(spawner: Spawner) -> ! {
     info!("embassy initialized!");
 
     let rng = Rng::new();
-    let stack = lib::network::start_wifi(peripherals.WIFI, rng, &spawner).await;
+
+    let stack = lib::network::start_wifi(peripherals.WIFI, &rng, &spawner).await;
 
     // Configure UART2 on GPIO16 (RX) and GPIO17 (TX) 9600 bps
     lib::gps::start_gps(
@@ -70,7 +71,7 @@ async fn main(spawner: Spawner) -> ! {
     )
     .await;
 
-    spawner.spawn(lib::mqtt::mqtt_task(stack).expect("failed to spawn MQTT task"));
+    spawner.spawn(lib::mqtt::mqtt_task(stack, rng).expect("failed to spawn MQTT task"));
 
     loop {
         embassy_time::Timer::after(embassy_time::Duration::from_secs(60)).await;

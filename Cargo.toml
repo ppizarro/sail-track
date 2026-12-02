@@ -1,11 +1,11 @@
 [package]
 edition      = "2024"
-name         = "sail-track"
+name         = "vela-tracker"
 rust-version = "1.95"
 version      = "0.1.0"
 
 [[bin]]
-name = "sail-track"
+name = "vela-tracker"
 path = "./src/bin/main.rs"
 
 [dependencies]
@@ -71,6 +71,8 @@ zerocopy = { version = "0.8", default-features = false, features = ["derive"] }
 critical-section = "1.2.0"
 static_cell      = "2.1.1"
 rust-mqtt = { version = "0.6.0", default-features = false, features = ["v5", "bump"] }
+embedded-tls = { version = "0.19.0", default-features = false }
+rand_core = "0.6.4"
 
 
 # For fine tuning these settings, please refer to https://doc.rust-lang.org/cargo/reference/profiles.html
