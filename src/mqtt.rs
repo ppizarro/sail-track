@@ -9,21 +9,22 @@ use rust_mqtt::{
     buffer::BumpBuffer,
     client::{
         Client,
-        options::{ConnectOptions, PublicationOptions, TopicReference},
+        options::{ConnectOptions, PublicationOptions, TopicReference, WillOptions},
     },
-    config::KeepAlive,
+    config::{KeepAlive, SessionExpiryInterval},
     types::{MqttBinary, MqttString, TopicName},
 };
 use zerocopy::IntoBytes;
 
 use crate::gps::GPS_CHANNEL;
 
-const MQTT_CLIENT_ID: &str = env!("MQTT_CLIENT_ID");
 const MQTT_HOST: &str = env!("MQTT_HOST");
 const MQTT_PORT: Option<&'static str> = option_env!("MQTT_PORT");
 const MQTT_USER: &str = env!("MQTT_USER");
 const MQTT_PASS: &str = env!("MQTT_PASS");
-const MQTT_TOPIC: &str = concat!("frota/", env!("BOAT_ID"), "/gps");
+const GPS_TOPIC: &str = concat!("frota/", env!("BOAT_ID"), "/gps");
+const STATUS_TOPIC: &str = concat!("frota/", env!("BOAT_ID"), "/status");
+const CLIENT_ID: &str = concat!("vela-track-", env!("BOAT_ID"));
 
 // Gerador aleatório compatível com rand_core para o embedded-tls
 struct EspRngWrapper(Rng);
@@ -141,15 +142,33 @@ pub async fn mqtt_task(stack: Stack<'static>, rng: Rng) {
         let mut mqtt_buffer = BumpBuffer::new(&mut mqtt_buffer_storage);
         let mut client = Client::<_, _, 1, 1, 1, 1, 1, 1, 1>::new(&mut mqtt_buffer);
 
+        // Configuração do Last Will and Testament (LWT) com atraso de 30s
+        let will_topic =
+            TopicName::new(MqttString::from_str(STATUS_TOPIC).expect("valid status topic"))
+                .expect("valid status topic name");
+
+        let will_options = WillOptions::new(
+            will_topic,
+            MqttBinary::from_slice(b"offline").expect("valid will message"),
+        )
+        .at_least_once()
+        .retain()
+        .delay_interval(30);
+
         let connect_options = ConnectOptions::new()
             .clean_start()
+            // Mantém a sessão viva por 300s (> 30s do Will Delay) para que o LWT dispare após queda
+            .session_expiry_interval(SessionExpiryInterval::Seconds(
+                NonZero::new(300).expect("non-zero expiry interval"),
+            ))
             .keep_alive(KeepAlive::Seconds(
                 NonZero::new(60).expect("non-zero keep alive"),
             ))
             .user_name(MqttString::from_str(MQTT_USER).expect("valid MQTT username"))
-            .password(MqttBinary::from_slice(MQTT_PASS.as_bytes()).expect("valid MQTT password"));
+            .password(MqttBinary::from_slice(MQTT_PASS.as_bytes()).expect("valid MQTT password"))
+            .will(will_options);
 
-        let client_id = MqttString::from_str(MQTT_CLIENT_ID).expect("valid MQTT client id");
+        let client_id = MqttString::from_str(CLIENT_ID).expect("valid MQTT client id");
 
         // Passa `tls_conn` (que implementa embedded_io_async::Read/Write) no lugar de `socket`
         if let Err(e) = client
@@ -160,14 +179,29 @@ pub async fn mqtt_task(stack: Stack<'static>, rng: Rng) {
             Timer::after(Duration::from_secs(5)).await;
             continue;
         }
-        info!("EMQX broker connected via TLS!");
+        info!("EMQX broker connected via TLS! Client ID: {}", CLIENT_ID);
 
-        let topic =
-            TopicName::new(MqttString::from_str(MQTT_TOPIC).expect("valid MQTT topic string"))
+        // Publica "online" (retido) no tópico de status logo após conectar
+        let status_topic =
+            TopicName::new(MqttString::from_str(STATUS_TOPIC).expect("valid status topic"))
+                .expect("valid status topic name");
+        let status_pub_options =
+            PublicationOptions::new(TopicReference::Name(status_topic)).retain();
+
+        if let Err(e) = client
+            .publish(&status_pub_options, Bytes::from(b"online".as_slice()))
+            .await
+        {
+            error!("Failed to publish online status: {:?}", e);
+            continue;
+        }
+
+        // Configura o tópico de telemetria GPS da embarcação
+        let gps_topic =
+            TopicName::new(MqttString::from_str(GPS_TOPIC).expect("valid MQTT topic string"))
                 .expect("valid MQTT topic name");
-        let publish_options = PublicationOptions::new(TopicReference::Name(topic)).retain();
+        let publish_options = PublicationOptions::new(TopicReference::Name(gps_topic)).retain();
 
-        // Loop principal de leitura e publicação
         loop {
             if !stack.is_link_up() || !stack.is_config_up() {
                 warn!("network connection lost, reconnecting...");
