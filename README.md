@@ -4,6 +4,9 @@ Firmware for an ESP32-WROOM-32 that reads NMEA GPS sentences and publishes each 
 
 ## Project overview
 
+![ESP32 and u-blox 8M GPS module wiring diagram](img/esp32-gps-wiring.png)
+
+
 On boot the firmware starts the HAL, a small heap, and four Embassy tasks:
 
 1. A GPS task reads UART2. GGA updates satellite count and HDOP. An RMC sentence with latitude and longitude pushes a fix onto a channel.
